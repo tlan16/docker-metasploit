@@ -1,0 +1,44 @@
+---
+name: metasploit
+services:
+  app:
+    build:
+      context: ./metasploit-framework
+    environment:
+      MSF_RPC_PASS: "${MSF_RPC_PASS:?set MSF_RPC_PASS in .env}"
+      MSF_DB_PASS: "${MSF_DB_PASS}"
+      MSF_DATABASE_CONFIG: /tmp/database.ymli
+    volumes:
+      - ./database.yml:/usr/src/metasploit-framework/config/database.yml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["./msfrpcd", "-P", "${MSF_RPC_PASS}", "-S", "-f", "-a", "0.0.0.0", "-p", "55553"]
+    ports:
+      - "127.0.0.1:55553:55553"   # only for host-side debugging / SSH tunnel
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: msf
+      POSTGRES_PASSWORD: "${MSF_DB_PASS:?set MSF_DB_PASS in .env}"
+      POSTGRES_DB: msf
+    volumes:
+      - ./pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U msf -d msf"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+  hayduk:
+    build:
+      dockerfile: hayduk.Dockerfile
+      args:
+        HAYDUK_VERSION: "1.5.0"
+    command: ["--listen", "0.0.0.0:8083", "--no-browser", "--no-persist"]
+    ports:
+      - "8083:8083"
+    depends_on:
+      - app
+
